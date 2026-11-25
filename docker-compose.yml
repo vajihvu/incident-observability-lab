@@ -1,0 +1,124 @@
+version: "3.9"
+
+services:
+  # ─────────────────────────────────────────────
+  # MySQL 8.0 – pre-seeded payment service DB
+  # ─────────────────────────────────────────────
+  mysql:
+    image: mysql:8.0
+    container_name: iol_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: payments_db
+      MYSQL_USER: payments_user
+      MYSQL_PASSWORD: payments_pass
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - mysql_data:/var/lib/mysql
+    command: >
+      --innodb-buffer-pool-size=256M
+      --slow-query-log=1
+      --slow-query-log-file=/var/log/mysql/slow.log
+      --long-query-time=1
+      --performance-schema=ON
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  # ─────────────────────────────────────────────
+  # MySQL Exporter – Prometheus metrics for MySQL
+  # ─────────────────────────────────────────────
+  mysql-exporter:
+    image: prom/mysqld-exporter:v0.15.1
+    container_name: iol_mysql_exporter
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: "payments_user:payments_pass@(mysql:3306)/payments_db"
+    ports:
+      - "9104:9104"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # ─────────────────────────────────────────────
+  # FastAPI application – Digital payment service
+  # ─────────────────────────────────────────────
+  app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: iol_app
+    restart: unless-stopped
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: payments_db
+      DB_USER: payments_user
+      DB_PASSWORD: payments_pass
+      APP_ENV: production
+      LOG_FILE: /app/logs/app.log
+      FAULT_MODE: none          # none | slow_sql_join | queue_backlog | log_error_spike | high_latency
+      QUEUE_MAX_SIZE: "500"
+      WORKER_SLEEP_NORMAL: "0.05"
+      WORKER_SLEEP_SLOW: "2.0"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # ─────────────────────────────────────────────
+  # Prometheus – scrapes app + mysql-exporter
+  # ─────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: iol_prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    depends_on:
+      - app
+      - mysql-exporter
+
+  # ─────────────────────────────────────────────
+  # Grafana – pre-provisioned dashboards
+  # ─────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.4.0
+    container_name: iol_grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin123
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+volumes:
+  mysql_data:
+  prometheus_data:
+  grafana_data:

@@ -1,0 +1,15 @@
+logs/
+*.pyc
+__pycache__/
+.pytest_cache/
+*.egg-info/
+dist/
+.env
+benchmark_report.json
+incident_report.json
+recovery_report.json
+log_report.json
+mysql_data/
+prometheus_data/
+grafana_data/
+logs/archive/

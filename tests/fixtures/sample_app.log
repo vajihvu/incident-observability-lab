@@ -1,0 +1,20 @@
+2026-07-14T21:03:01.123+05:30 INFO payments_service {"event": "http_request", "request_id": "a1b2c3d4", "method": "GET", "path": "/api/v1/transactions/history", "status_code": 200, "duration_seconds": 0.082, "fault_mode": "none"}
+2026-07-14T21:03:02.456+05:30 INFO payments_service {"event": "http_request", "request_id": "b2c3d4e5", "method": "POST", "path": "/api/v1/payments/initiate", "status_code": 201, "duration_seconds": 0.045, "fault_mode": "none"}
+2026-07-14T21:03:03.789+05:30 INFO payments_service {"event": "payment_initiated", "txn_id": "txn-001", "user_id": 1, "merchant_id": 1, "amount": 500.0, "status": "COMPLETED"}
+2026-07-14T21:03:04.111+05:30 INFO payments_service {"event": "job_enqueued", "job_id": "j001", "job_type": "settlement", "queue_depth": 5}
+2026-07-14T21:03:10.222+05:30 WARNING payments_service {"event": "http_request", "request_id": "c3d4e5f6", "method": "GET", "path": "/api/v1/transactions/history", "status_code": 500, "duration_seconds": 14.201, "fault_mode": "slow_sql_join"}
+2026-07-14T21:03:11.333+05:30 ERROR payments_service {"event": "history_error", "user_id": 1, "error_type": "db_connection_timeout", "message": "pymysql.err.OperationalError: (2003, 'Can't connect to MySQL')"}
+2026-07-14T21:03:11.334+05:30 ERROR payments_service {"event": "simulated_error_spike", "error_type": "payment_gateway_timeout", "message": "requests.exceptions.Timeout: HTTPSConnectionPool read timed out", "stack_trace": "Traceback (most recent call last):\n  File 'payments.py', line 234, in process_payment\n    requests.exceptions.Timeout: read timed out"}
+2026-07-14T21:03:12.000+05:30 ERROR payments_service {"event": "simulated_error_spike", "error_type": "serialization_failure", "message": "sqlalchemy.exc.OperationalError: (1213, 'Deadlock found')"}
+2026-07-14T21:03:13.000+05:30 ERROR payments_service {"event": "queue_full", "error_type": "queue_full", "queue_depth": 500, "max": 500, "fault_mode": "queue_backlog"}
+2026-07-14T21:03:14.000+05:30 INFO payments_service {"event": "http_request", "request_id": "d4e5f6g7", "method": "POST", "path": "/api/v1/jobs/enqueue", "status_code": 503, "duration_seconds": 0.002, "fault_mode": "queue_backlog"}
+2026-07-14T21:03:15.000+05:30 INFO payments_service {"event": "http_request", "request_id": "e5f6g7h8", "method": "GET", "path": "/health", "status_code": 200, "duration_seconds": 0.001, "fault_mode": "none"}
+2026-07-14T21:03:16.000+05:30 INFO payments_service {"event": "http_request", "request_id": "f6g7h8i9", "method": "GET", "path": "/metrics", "status_code": 200, "duration_seconds": 0.003, "fault_mode": "none"}
+2026-07-14T21:03:17.000+05:30 WARNING payments_service {"event": "fault_injected", "fault_type": "slow_sql_join"}
+2026-07-14T21:03:18.000+05:30 ERROR payments_service {"event": "payment_error", "error_type": "payment_insert_error", "message": "DB write failed"}
+2026-07-14T21:03:19.000+05:30 INFO payments_service {"event": "http_request", "request_id": "g7h8i9j0", "method": "GET", "path": "/api/v1/transactions/history", "status_code": 200, "duration_seconds": 0.075, "fault_mode": "none"}
+Traceback (most recent call last):
+  File "payments.py", line 142, in initiate_payment
+    raise OperationalError("deadlock")
+sqlalchemy.exc.OperationalError: (1213, 'Deadlock found when trying to get lock')
+2026-07-14T21:03:20.000+05:30 INFO payments_service {"event": "http_request", "request_id": "h8i9j0k1", "method": "POST", "path": "/api/v1/payments/initiate", "status_code": 201, "duration_seconds": 0.051, "fault_mode": "none"}

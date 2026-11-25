@@ -1,0 +1,96 @@
+groups:
+  - name: payments_service_alerts
+    interval: 15s
+    rules:
+
+      # ── High API Latency (p95 > 2s) ───────────────────────
+      - alert: HighAPILatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(http_request_duration_seconds_bucket[2m])) by (le, endpoint)
+          ) > 2.0
+        for: 1m
+        labels:
+          severity: critical
+          team: payments
+        annotations:
+          summary: "P95 API latency > 2s on {{ $labels.endpoint }}"
+          description: "P95 latency is {{ $value | humanizeDuration }} on endpoint {{ $labels.endpoint }}. Possible slow SQL join or high_latency fault."
+          runbook: "https://github.com/yourorg/incident-observability-lab/blob/main/docs/runbook-slow-sql-join.md"
+
+      # ── Elevated Error Rate (5xx > 5%) ────────────────────
+      - alert: HighHTTP5xxErrorRate
+        expr: |
+          sum(rate(http_requests_total{status_code=~"5.."}[2m])) by (endpoint)
+          /
+          sum(rate(http_requests_total[2m])) by (endpoint) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+          team: payments
+        annotations:
+          summary: "5xx error rate > 5% on {{ $labels.endpoint }}"
+          description: "Error rate is {{ $value | humanizePercentage }} – check logs for stack traces."
+          runbook: "https://github.com/yourorg/incident-observability-lab/blob/main/docs/runbook-queue-and-log-spike.md"
+
+      # ── Job Queue Depth Spike ─────────────────────────────
+      - alert: JobQueueDepthHigh
+        expr: job_queue_depth > 300
+        for: 30s
+        labels:
+          severity: warning
+          team: payments
+        annotations:
+          summary: "Job queue depth is {{ $value }} (threshold: 300)"
+          description: "Queue backlog building. Workers may be slow (queue_backlog fault active)."
+          runbook: "https://github.com/yourorg/incident-observability-lab/blob/main/docs/runbook-queue-and-log-spike.md"
+
+      - alert: JobQueueDepthCritical
+        expr: job_queue_depth > 450
+        for: 15s
+        labels:
+          severity: critical
+          team: payments
+        annotations:
+          summary: "Job queue near-full: {{ $value }}/500 slots used"
+          description: "Imminent queue saturation. Jobs will be dropped."
+          runbook: "https://github.com/yourorg/incident-observability-lab/blob/main/docs/runbook-queue-and-log-spike.md"
+
+      # ── Error Log Rate Spike ──────────────────────────────
+      - alert: ErrorLogRateSpike
+        expr: |
+          sum(rate(error_log_entries_total[1m])) > 5
+        for: 30s
+        labels:
+          severity: warning
+          team: payments
+        annotations:
+          summary: "Error log entries spiking: {{ $value | humanize }} errors/sec"
+          description: "ERROR-level log rate is unusually high. Run parse_logs.pl for root-cause signatures."
+          runbook: "https://github.com/yourorg/incident-observability-lab/blob/main/docs/runbook-queue-and-log-spike.md"
+
+      # ── Slow DB Query ─────────────────────────────────────
+      - alert: SlowDatabaseQuery
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(db_query_duration_seconds_bucket[2m])) by (le, query_type)
+          ) > 3.0
+        for: 1m
+        labels:
+          severity: critical
+          team: dba
+        annotations:
+          summary: "P95 DB query duration > 3s for {{ $labels.query_type }}"
+          description: "Database query is slow. Check EXPLAIN plan – composite index on (user_id, created_at) may be missing."
+          runbook: "https://github.com/yourorg/incident-observability-lab/blob/main/docs/runbook-slow-sql-join.md"
+
+      # ── Queue Dropped Jobs ────────────────────────────────
+      - alert: JobsBeingDropped
+        expr: rate(job_queue_dropped_total[1m]) > 0
+        for: 15s
+        labels:
+          severity: critical
+          team: payments
+        annotations:
+          summary: "Jobs are being dropped from the queue"
+          description: "Queue is full; enqueue requests returning 503. Scale workers or reduce fault."

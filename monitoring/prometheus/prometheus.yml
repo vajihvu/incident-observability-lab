@@ -1,0 +1,29 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    environment: "incident-observability-lab"
+
+rule_files:
+  - /etc/prometheus/alert_rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []  # No alertmanager in this lab; alerts visible in Prometheus UI
+
+scrape_configs:
+  - job_name: "payments_app"
+    static_configs:
+      - targets: ["app:8000"]
+    metrics_path: /metrics
+    scrape_interval: 10s
+
+  - job_name: "mysql_exporter"
+    static_configs:
+      - targets: ["mysql-exporter:9104"]
+    scrape_interval: 15s
+
+  - job_name: "prometheus_self"
+    static_configs:
+      - targets: ["localhost:9090"]
